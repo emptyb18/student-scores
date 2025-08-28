@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>โปรแกรมแสดง และบันทึกคะแนนนักเรียน — ม.5 คณิตศาสตร์</title>
+
+  <!-- Content Security Policy (CSP) -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self';
+                 script-src 'self' https://script.google.com https://cdn.jsdelivr.net;
+                 style-src 'self' 'unsafe-inline';
+                 font-src 'self' https://fonts.gstatic.com;
+                 connect-src 'self' https://script.google.com;
+                 img-src 'self' data: https:;">
+
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <style>
+    :root{
+      --soft-blue: #dff4ff;
+      --mint: #e8fff4;
+      --soft-pink: #ffeef6;
+      --muted: #6b6b6b;
+      --card-shadow: 0 6px 18px rgba(0,0,0,0.06);
+      --glass: rgba(255,255,255,0.7);
+      --accent: #2b9edb;
+    }
+    *{box-sizing:border-box;font-family: 'Sarabun', system-ui, sans-serif}
+    body{margin:0;background:linear-gradient(135deg,var(--soft-blue),var(--mint));min-height:100vh;color:#123}
+    .container{max-width:1100px;margin:32px auto;padding:24px}
+    .cover{display:grid;grid-template-columns:1fr 420px;gap:20px;align-items:center}
+    .brand{background:var(--glass);padding:28px;border-radius:18px;box-shadow:var(--card-shadow)}
+    h1{margin:0;font-size:28px}
+    h2{margin:6px 0 0;font-size:16px;color:var(--muted)}
+    .cover p{margin:12px 0}
+    .cta{margin-top:20px}
+    .btn{display:inline-block;padding:12px 20px;border-radius:12px;border:0;cursor:pointer;font-weight:600}
+    .btn-primary{background:linear-gradient(90deg,var(--accent),#4ad0b6);color:white}
+    .btn-ghost{background:transparent;border:2px solid rgba(0,0,0,0.06)}
+    .emoji{font-size:44px}
+    .card{background:white;border-radius:14px;padding:16px;box-shadow:var(--card-shadow);margin-top:18px}
+    .controls{display:flex;gap:12px;align-items:center}
+    .table-wrap{overflow:auto;margin-top:12px}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{padding:8px 10px;border-bottom:1px solid #f1f1f1;text-align:center}
+    th{background:linear-gradient(90deg,var(--soft-blue),var(--mint));position:sticky;top:0}
+    .grade{font-weight:700}
+    @media (max-width:900px){
+      .cover{grid-template-columns:1fr}
+      .brand{order:2}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="cover">
+      <div class="brand">
+        <div style="display:flex;align-items:center;gap:14px">
+          <div class="emoji">📘✨</div>
+          <div>
+            <h1>โปรแกรมแสดง และบันทึกคะแนนนักเรียน</h1>
+            <h2>ชั้นมัธยมศึกษาปีที่ 5 — คณิตศาสตร์ 3 ค32101</h2>
+          </div>
+        </div>
+        <p>ระบบนี้ดึงข้อมูลคะแนนจาก Google Sheets และแสดงตารางพร้อมคำนวณคะแนนรวมและผลประเมินอัตโนมัติ</p>
+        <div class="cta">
+          <button id="enterBtn" class="btn btn-primary">🚀 เริ่มใช้งาน / เข้าสู่ Dashboard</button>
+          <button id="openSheet" class="btn btn-ghost">📄 เปิดสเปรดชีตต้นฉบับ</button>
+        </div>
+      </div>
+
+      <div style="padding:16px;border-radius:18px;background:var(--soft-pink);display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center">
+        <div style="font-size:18px">ฟีเจอร์เด่น</div>
+        <ul style="margin:0;padding-left:18px;text-align:left">
+          <li>ดึงข้อมูลแบบ JSONP (หลีกเลี่ยง CORS)</li>
+          <li>คำนวณคะแนนรวม และประเมินผลอัตโนมัติ</li>
+          <li>ออกแบบโทนสี soft และรองรับมือถือ</li>
+        </ul>
+        <div style="font-size:20px">🌈💡📊</div>
+      </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboard" style="display:none">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3>Dashboard: ตารางคะแนนนักเรียน</h3>
+          <div class="controls">
+            <button id="fetchBtn" class="btn btn-primary">🔄 เรียกดูข้อมูลจาก Google Sheet</button>
+            <select id="filterRoom">
+              <option value="all">แสดงทุกห้อง</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap card" id="tableCard" style="margin-top:12px">
+          <table id="scoreTable">
+            <thead id="thead"></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:18px;color:var(--muted);font-size:13px">
+      หมายเหตุ: ไฟล์นี้อนุญาตให้โหลด script จาก Apps Script ผ่าน CSP เรียบร้อยแล้ว
+    </div>
+  </div>
+
+<script>
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwudiKznQg7WhauypX9KM6i-83Ff09weh6MmQofYKfU9y9oQmhfmYKOucyX2nAVmy2pYg/exec";
+
+// UI
+const enterBtn = document.getElementById('enterBtn');
+const dashboard = document.getElementById('dashboard');
+const fetchBtn = document.getElementById('fetchBtn');
+const thead = document.getElementById('thead');
+const tbody = document.getElementById('tbody');
+const filterRoom = document.getElementById('filterRoom');
+const openSheet = document.getElementById('openSheet');
+
+enterBtn.addEventListener('click', ()=>{
+  dashboard.style.display = 'block';
+  window.scrollTo({top:document.body.scrollHeight, behavior:'smooth'});
+});
+openSheet.addEventListener('click', ()=>{
+  window.open('https://docs.google.com/spreadsheets/d/1BhV2aH1DeNAHKvw_M0V9rN1nrFzz7jgwUsARUxP5RqE', '_blank');
+});
+fetchBtn.addEventListener('click', ()=>{fetchData()});
+
+function fetchData(){
+  Swal.fire({title:'กำลังดึงข้อมูล...',didOpen:()=>{Swal.showLoading();}});
+  const callbackName = 'handleData_'+Date.now();
+  window[callbackName] = function(resp){
+    Swal.close();
+    if(!resp || resp.status !== 'ok'){
+      Swal.fire('เกิดข้อผิดพลาด','ไม่สามารถดึงข้อมูลได้','error');
+      cleanup(); return;
+    }
+    renderTable(resp.data);
+    Swal.fire('สำเร็จ','โหลดข้อมูลเรียบร้อย','success');
+    cleanup();
+  }
+  function cleanup(){
+    try{delete window[callbackName]}catch(e){}
+    const s = document.getElementById(callbackName+'_script');
+    if(s) s.remove();
+  }
+  const script = document.createElement('script');
+  script.id = callbackName+'_script';
+  script.src = APPS_SCRIPT_URL + '?callback='+callbackName + '&_t='+Date.now();
+  script.onerror = function(){
+    Swal.close();
+    Swal.fire('เกิดข้อผิดพลาด','ไม่สามารถโหลด script ได้','error');
+    cleanup();
+  }
+  document.body.appendChild(script);
+}
+
+function renderTable(data){
+  const headerCols = ['ห้อง','เลขที่','ชื่อ-สกุล'];
+  const numAssign = 10;
+  for(let i=1;i<=numAssign;i++) headerCols.push('งาน'+i);
+  headerCols.push('คะแนนรวม','ผลประเมิน');
+  thead.innerHTML = '<tr>'+headerCols.map(h=>'<th>'+h+'</th>').join('')+'</tr>';
+  tbody.innerHTML = '';
+  const rooms = new Set();
+  data.forEach(row=>rooms.add(row.room||'—'));
+  filterRoom.innerHTML = '<option value="all">แสดงทุกห้อง</option>' + 
+    Array.from(rooms).map(r=>`<option value="${r}">${r}</option>`).join('');
+  filterRoom.onchange = ()=>{renderRows(data, filterRoom.value)};
+  renderRows(data,'all');
+}
+
+function renderRows(data, roomFilter){
+  tbody.innerHTML = '';
+  data.forEach(item=>{
+    const room = item.room || '—';
+    if(roomFilter !== 'all' && room !== roomFilter) return;
+    const scores = Array.isArray(item.scores) ? item.scores.slice(0,10) : [];
+    while(scores.length < 10) scores.push('');
+    let total = (typeof item.total === 'number') ? item.total : scores.reduce((s,v)=>s+(Number(v)||0),0);
+    const grade = evaluate(total);
+    const cells = [room, item.number||'', item.name||''];
+    const scoreCells = scores.map(v => (v===''?'':v));
+    const rowHtml = cells.concat(scoreCells, [total, '<span class="grade">'+grade+'</span>']).map(c=>'<td>'+c+'</td>').join('');
+    const tr = document.createElement('tr');
+    tr.innerHTML = rowHtml;
+    tbody.appendChild(tr);
+  });
+}
+
+function evaluate(total){
+  if(total >= 80) return '4';
+  if(total >= 75) return '3.5';
+  if(total >= 70) return '3';
+  if(total >= 65) return '2.5';
+  if(total >= 60) return '2';
+  if(total >= 55) return '1.5';
+  if(total >= 50) return '1';
+  return '0';
+}
+</script>
+</body>
+</html>
